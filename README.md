@@ -1,6 +1,6 @@
 # Codex CLI + Ollama setup: run Codex free and local (Shipped Tonight)
 
-Companion repo for the video **Codex CLI + Ollama: Run Codex Free and Local** (link added when the video goes public on Dec 13, 2026, 00:00 GMT+7).
+Companion repo for the video **[Codex CLI + Ollama: Run Codex Free and Local](https://youtu.be/mm9uVn15HiY)** (public from Dec 13, 2026, 00:00 GMT+7).
 
 Recorded and tested on **2026-12-09** with Codex CLI 0.174.0, Ollama 0.40.21 and qwen3.5:4b on an Apple M2 Mac with 16 GB of memory (macOS).
 
