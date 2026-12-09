@@ -1,0 +1,10 @@
+# What `ollama launch codex --model qwen3.5:4b` wrote to ~/.codex/ollama-launch.config.toml
+# (Ollama 0.40.21, 2026-12-09). Your path to model.json will be your own home folder.
+model = "qwen3.5:4b"
+model_provider = "ollama-launch"
+model_catalog_json = "/Users/you/.codex/model.json"
+
+[model_providers.ollama-launch]
+name = "Ollama"
+base_url = "http://127.0.0.1:11434/v1/"
+wire_api = "responses"

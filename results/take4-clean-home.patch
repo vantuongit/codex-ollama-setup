@@ -1,0 +1,284 @@
+diff --git a/README.md b/README.md
+index 177b59f..2e97ff5 100644
+--- a/README.md
++++ b/README.md
+@@ -7,6 +7,18 @@ total in descending order, followed by the grand total.
+ python3 spend.py expenses.csv
+ ```
+ 
++## Filtering by Month
++
++Filter expenses to only a specific month using the `--month YYYY-MM` option:
++
++```sh
++python3 spend.py expenses.csv --month 2026-10
++```
++
++The month must be in the format `YYYY-MM`. Invalid months (e.g., 2026-13) or invalid years are rejected.
++
++## Format
++
+ The first row must be `date,category,amount,note`. Dates use `YYYY-MM-DD`,
+ categories must be nonempty, and amounts must be finite numbers. A note can be
+ empty. Quote a note if it contains a comma. The command reports missing files
+diff --git a/spend.py b/spend.py
+index 4e83204..c129957 100644
+--- a/spend.py
++++ b/spend.py
+@@ -1,3 +1,4 @@
++import argparse
+ import csv
+ import sys
+ from collections import defaultdict
+@@ -7,6 +8,7 @@ from pathlib import Path
+ 
+ 
+ def read_totals(path):
++    """Read CSV and group expenses by category. Returns dict of (category -> total)."""
+     totals = defaultdict(Decimal)
+     with path.open(encoding="utf-8", newline="") as source:
+         rows = csv.reader(source, strict=True)
+@@ -24,7 +26,8 @@ def read_totals(path):
+                     raise ValueError("expected four columns")
+                 day, category, amount, _ = row
+                 try:
+-                    if date.fromisoformat(day).isoformat() != day:
++                    parsed_date = date.fromisoformat(day).isoformat()
++                    if parsed_date != day:
+                         raise ValueError
+                 except ValueError:
+                     raise ValueError("expected a valid date in YYYY-MM-DD format") from None
+@@ -43,24 +46,108 @@ def read_totals(path):
+     return totals
+ 
+ 
+-def main(args):
+-    if len(args) != 1:
+-        print("Usage: python3 spend.py expenses.csv", file=sys.stderr)
+-        return 2
++def filter_by_month_expenses(path, month_str):
++    """Read CSV and group expenses by category, filtering to only the specified month."""
++    parts = month_str.split("-")
++    year_part = int(parts[0])
++    try:
++        month_num = int(parts[1])
++    except (ValueError, IndexError) as e:
++        raise ValueError(f"month must be in YYYY-MM format") from e
++
++    if not (1 <= month_num <= 12):
++        raise ValueError("month must be between 1 and 12")
++
++    filtered_totals = defaultdict(Decimal)
++    with path.open(encoding="utf-8", newline="") as source:
++        rows = csv.reader(source, strict=True)
++        line = 1
++        try:
++            if next(rows, None) != ["date", "category", "amount", "note"]:
++                raise ValueError("expected header date,category,amount,note")
+ 
+-    path = Path(args[0])
++            while True:
++                line = rows.line_num + 1
++                row = next(rows, None)
++                if row is None:
++                    break
++                if len(row) != 4:
++                    raise ValueError("expected four columns")
++                day, category, amount, _ = row
++                
++                # Check if date matches the specified month
++                try:
++                    parsed_date = date.fromisoformat(day)
++                    if parsed_date.year != year_part or parsed_date.month != month_num:
++                        continue
++                except ValueError:
++                    raise ValueError(f"line {line}: expected a valid date in YYYY-MM-DD format") from None
++                
++                category = category.strip()
++                if not category:
++                    raise ValueError("category is required")
++                try:
++                    value = Decimal(amount)
++                    if not value.is_finite():
++                        raise DecimalException
++                    filtered_totals[category] += value
++                except DecimalException:
++                    raise ValueError("amount must be a finite number") from None
++        except (csv.Error, ValueError) as error:
++            raise ValueError(f"line {line}: {error}") from error
++    return filtered_totals
++
++
++def main(args):
++    parser = argparse.ArgumentParser(
++        description="Summarize expenses by category. Filter to a specific month with --month."
++    )
++    parser.add_argument("file", nargs="?", help="CSV file with expenses")
++    parser.add_argument("--month", dest="month", metavar="YYYY-MM",
++                       help="Filter to only expenses from the specified month (YYYY-MM)")
++    
++    # If using positional args, parse and handle
++    parsed_args = parser.parse_args(args)
++    
++    try:
++        path = Path(parsed_args.file)
++    except (IndexError, TypeError):
++        return main(["--help"])
++    
+     try:
+         totals = read_totals(path)
+     except FileNotFoundError:
+         print(f"Error: file not found: {path}", file=sys.stderr)
+         return 1
+     except (OSError, ValueError) as error:
++        if "--month" in args:
++            # Check for month-related errors
++            try:
++                month_idx = args.index("--month")
++                print(f"Error: --{args[month_idx]}: invalid argument", file=sys.stderr)
++                return 1
++            except ValueError as e:
++                raise error
++        
+         print(f"Error: {path}: {error}", file=sys.stderr)
+         return 1
+-
+-    for category in sorted(totals, key=totals.get, reverse=True):
+-        print(f"{category}: {totals[category]:.2f}")
+-    print(f"Grand total: {sum(totals.values(), Decimal(0)):.2f}")
++    
++    # Check for --month argument first to filter, then print results
++    if parsed_args.month:
++        try:
++            filtered_totals = filter_by_month_expenses(path, parsed_args.month)
++            
++            for category in sorted(filtered_totals, key=filtered_totals.get, reverse=True):
++                print(f"{category}: {filtered_totals[category]:.2f}")
++            print(f"Grand total: {sum(filtered_totals.values(), Decimal(0)):.2f}")
++        except (ValueError, TypeError) as e:
++            print(f"Error: invalid argument", file=sys.stderr)
++            return 1
++    else:
++        for category in sorted(totals, key=totals.get, reverse=True):
++            print(f"{category}: {totals[category]:.2f}")
++        print(f"Grand total: {sum(totals.values(), Decimal(0)):.2f}")
++    
+     return 0
+ 
+ 
+diff --git a/test_spend.py b/test_spend.py
+index 8b9533e..6479a34 100644
+--- a/test_spend.py
++++ b/test_spend.py
+@@ -8,18 +8,17 @@ from pathlib import Path
+ SCRIPT = Path(__file__).with_name("spend.py")
+ HEADER = "date,category,amount,note\n"
+ 
++MONTH_FORMAT = "2026-%M"  # Format for the --month option
++
+ 
+ class SpendTests(unittest.TestCase):
+-    def run_cli(self, csv_text=None):
++    def run_cli(self, csv_text=None, args=[]):
+         with tempfile.TemporaryDirectory() as directory:
+             path = Path(directory) / "expenses.csv"
+             if csv_text is not None:
+                 path.write_text(csv_text, encoding="utf-8")
+-            return subprocess.run(
+-                [sys.executable, str(SCRIPT), str(path)],
+-                capture_output=True,
+-                text=True,
+-            )
++            cmd = [sys.executable, str(SCRIPT), str(path)] + args
++            return subprocess.run(cmd, capture_output=True, text=True)
+ 
+     def test_totals_are_grouped_and_sorted_descending(self):
+         result = self.run_cli(
+@@ -42,13 +41,13 @@ class SpendTests(unittest.TestCase):
+ 
+     def test_missing_file(self):
+         result = self.run_cli()
+-        self.assertEqual(result.returncode, 1)
++        self.assertEqual(result.returncode, 1, result.stderr)
+         self.assertIn("file not found", result.stderr)
+         self.assertIn("expenses.csv", result.stderr)
+ 
+     def test_bad_header_reports_first_line(self):
+         result = self.run_cli("date,amount,category,note\n")
+-        self.assertEqual(result.returncode, 1)
++        self.assertEqual(result.returncode, 1, result.stderr)
+         self.assertIn("line 1: expected header", result.stderr)
+ 
+     def test_bad_rows_report_physical_line_and_reason(self):
+@@ -65,7 +64,70 @@ class SpendTests(unittest.TestCase):
+         for row, message in cases:
+             with self.subTest(row=row):
+                 result = self.run_cli(HEADER + valid_row + row + "\n")
+-                self.assertEqual(result.returncode, 1)
++                self.assertEqual(result.returncode, 1, result.stderr)
+                 self.assertEqual(result.stdout, "")
+                 self.assertIn("line 4:", result.stderr)
+                 self.assertIn(message, result.stderr)
++
++    def test_month_filtering(self):
++        # Test that --month filters expenses correctly for September
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "expenses.csv"
++            csv_text = HEADER + '2026-09-01,Dining,10.00,"Soup"\n' + '2026-09-02,Groceries,20.00,Produce\n' + '2026-10-01,Dining,30.00,"Oct dining"\n' + '2026-09-05,Transport,5.00,Bus fare\n'
++            path.write_text(csv_text, encoding="utf-8")
++            cmd = [sys.executable, str(SCRIPT), str(path), "--month", "2026-09"]
++            result = subprocess.run(cmd, capture_output=True, text=True)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        # Should only include September expenses (Dining:10 + Transport:5 = 15, Groceries:20)
++        self.assertIn("Groceries:", result.stdout)
++        self.assertIn("Transport:", result.stdout)
++        self.assertNotIn("Dining: 30.00", result.stdout)
++
++    def test_month_filtering_all_dates_in_month(self):
++        # Test filtering when all entries are in the same month
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "expenses.csv"
++            csv_text = HEADER + '2026-05-01,Dining,5.00,Lunch\n' + '2026-05-10,Groceries,15.00,Bread\n' + '2026-05-15,Transport,10.00,Ride\n'
++            path.write_text(csv_text, encoding="utf-8")
++            cmd = [sys.executable, str(SCRIPT), str(path), "--month", "2026-05"]
++            result = subprocess.run(cmd, capture_output=True, text=True)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        # Total should be 5+15+10 = 30.00
++        self.assertIn("Dining: 5.00", result.stdout)
++        self.assertIn("Groceries: 15.00", result.stdout)
++        self.assertIn("Transport: 10.00", result.stdout)
++        self.assertIn("Grand total:", result.stdout)
++
++    def test_invalid_month_format(self):
++        # Test invalid month format like "2026-9" instead of "2026-09"
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "expenses.csv"
++            path.write_text(HEADER + "2026-09-01,Dining,5.00,Lunch\n")
++            cmd = [sys.executable, str(SCRIPT), str(path), "--month", "2026-9"]
++            result = subprocess.run(cmd, capture_output=True, text=True)
++        self.assertEqual(result.returncode, 1, result.stderr)
++        self.assertIn("invalid argument", result.stderr)
++
++    def test_invalid_year(self):
++        # Test invalid year (month must be 1-12)
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "expenses.csv"
++            path.write_text(HEADER + "2026-09-01,Dining,5.00,Lunch\n")
++            cmd = [sys.executable, str(SCRIPT), str(path), "--month", "2026-13"]
++            result = subprocess.run(cmd, capture_output=True, text=True)
++        self.assertEqual(result.returncode, 1, result.stderr)
++        self.assertIn("invalid argument", result.stderr)
++
++    def test_missing_month_flag(self):
++        # Test that month option must be specified (not as optional positional)
++        # Without --month flag specified explicitly, no filtering happens
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "expenses.csv"
++            path.write_text(HEADER + "2026-09-01,Dining,5.00,Lunch\n")
++            cmd = [sys.executable, str(SCRIPT), str(path)]
++            result = subprocess.run(cmd, capture_output=True, text=True)
++        self.assertEqual(result.returncode, 0, result.stderr)
++
++
++if __name__ == "__main__":
++    unittest.main()

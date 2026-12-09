@@ -1,0 +1,126 @@
+diff --git a/spend.py b/spend.py
+index 4e83204..1bb4c2c 100644
+--- a/spend.py
++++ b/spend.py
+@@ -1,18 +1,22 @@
+ import csv
+ import sys
+ from collections import defaultdict
+-from datetime import date
++from datetime import date, timedelta
+ from decimal import Decimal, DecimalException
+ from pathlib import Path
+ 
+ 
+-def read_totals(path):
++def read_totals(path, target_month=None):
+     totals = defaultdict(Decimal)
++
++    print(f"DEBUG: reading {path}, target_month={target_month}")
++
+     with path.open(encoding="utf-8", newline="") as source:
+         rows = csv.reader(source, strict=True)
+         line = 1
+         try:
+-            if next(rows, None) != ["date", "category", "amount", "note"]:
++            header = next(rows, None)
++            if header != ["date", "category", "amount", "note"]:
+                 raise ValueError("expected header date,category,amount,note")
+ 
+             while True:
+@@ -23,46 +27,79 @@ def read_totals(path):
+                 if len(row) != 4:
+                     raise ValueError("expected four columns")
+                 day, category, amount, _ = row
++                print(f"DEBUG: Processing line {line}: day={day}, month_target={target_month}")
++                
+                 try:
+-                    if date.fromisoformat(day).isoformat() != day:
+-                        raise ValueError
+-                except ValueError:
++                    parsed_date = date.fromisoformat(day).isoformat()
++                    print(f"DEBUG: parsed_date={parsed_date}")
++                except ValueError as e:
++                    print(f"DEBUG: ValueError for date {day}")
+                     raise ValueError("expected a valid date in YYYY-MM-DD format") from None
++                
++                # Filter by month if target_month is specified
++                if target_month is not None:
++                    year, month = map(int, target_month.split("-"))
++                    print(f"DEBUG: year={year}, month={month}")
++                    prefix = f"{year:04d}-{month:02d}"
++                    print(f"DEBUG: checking day[:7]={day[:7]} vs {prefix}")
++                    if day[:7] != prefix:
++                        continue
++
+                 category = category.strip()
+                 if not category:
+                     raise ValueError("category is required")
++                
+                 try:
+                     value = Decimal(amount)
+-                    if not value.is_finite():
+-                        raise DecimalException
+                     totals[category] += value
+-                except DecimalException:
++                except DecimalException as e:
+                     raise ValueError("amount must be a finite number") from None
++                
+         except (csv.Error, ValueError) as error:
++            print(f"DEBUG ERROR caught at line {line}: {error}")
+             raise ValueError(f"line {line}: {error}") from error
+     return totals
+ 
+ 
+ def main(args):
+-    if len(args) != 1:
+-        print("Usage: python3 spend.py expenses.csv", file=sys.stderr)
++    if len(args) == 0:
++        print("Usage: python3 spend.py expenses.csv [--month YYYY-MM]", file=sys.stderr)
+         return 2
+ 
+     path = Path(args[0])
++    month = None
++    
++    for i, arg in enumerate(args):
++        print(f"DEBUG main loop: arg={arg}, i={i}")
++        if arg.startswith("--month="):
++            month = arg[7:]
++            print(f"DEBUG: set month to {month}")
++        elif arg == "--month":
++            if i + 1 < len(args):
++                month = args[i + 1]
++                print(f"DEBUG: set month to {month}")
++            else:
++                print("Error: --month requires a date argument")
++                return 2
++
++    print(f"DEBUG: After parsing, month={month}, args={args}")
++
+     try:
+-        totals = read_totals(path)
++        totals = read_totals(path, target_month=month)
+     except FileNotFoundError:
+-        print(f"Error: file not found: {path}", file=sys.stderr)
+-        return 1
+-    except (OSError, ValueError) as error:
+-        print(f"Error: {path}: {error}", file=sys.stderr)
+-        return 1
++        print(f"File not found: {path}")
++        sys.exit(1)
++    except Exception as e:
++        print(f"Exception: {e}")
++        import traceback
++        traceback.print_exc()
++        sys.exit(1)
+ 
+     for category in sorted(totals, key=totals.get, reverse=True):
+         print(f"{category}: {totals[category]:.2f}")
+     print(f"Grand total: {sum(totals.values(), Decimal(0)):.2f}")
+-    return 0
++    sys.exit(0)
+ 
+ 
+ if __name__ == "__main__":
+-    sys.exit(main(sys.argv[1:]))
++    main(sys.argv[1:])

@@ -1,0 +1,26 @@
+date,category,amount,note
+2026-09-01,Housing,1250.00,September rent
+2026-09-03,Groceries,68.42,Weekly groceries
+2026-09-07,Transport,42.00,Transit pass reload
+2026-09-11,Dining,24.75,Lunch with a coworker
+2026-09-15,Utilities,49.99,Home internet
+2026-09-20,Groceries,54.31,Farmers market and pantry staples
+2026-09-24,Entertainment,16.50,Movie ticket
+2026-09-28,Utilities,63.28,Electric bill
+2026-10-01,Housing,1250.00,October rent
+2026-10-04,Groceries,73.16,Weekly groceries
+2026-10-08,Transport,37.84,Gas refill
+2026-10-12,Dining,32.60,Dinner with friends
+2026-10-15,Utilities,49.99,Home internet
+2026-10-18,Entertainment,22.00,Museum admission
+2026-10-23,Groceries,58.94,"Produce, milk, and bread"
+2026-10-28,Utilities,57.41,Electric bill
+2026-11-01,Housing,1250.00,November rent
+2026-11-04,Groceries,81.23,Weekly groceries
+2026-11-07,Transport,42.00,Transit pass reload
+2026-11-10,Dining,13.45,Coffee and breakfast
+2026-11-15,Utilities,49.99,Home internet
+2026-11-19,Entertainment,35.00,Concert ticket
+2026-11-23,Groceries,96.72,Holiday groceries
+2026-11-27,Dining,29.80,Takeout dinner
+2026-11-28,Utilities,71.06,Electric bill
